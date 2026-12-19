@@ -2,6 +2,7 @@
 <?php
 require_once "config.php";
 require_once "security.php";
+require_once "auth_check.php";
 
 // Mengambil data mahasiswa
 $sql = "SELECT * FROM mahasiswa ORDER BY id DESC";
@@ -99,6 +100,18 @@ if (!$query) {
 <body>
 
 <h2>Data Mahasiswa</h2>
+<div style="margin-bottom: 15px;">
+    <span>
+        Selamat datang, <?= e($_SESSION['username']) ?>
+    </span>
+
+    <form action="logout.php" method="POST" style="display:inline;">
+        <input type="hidden" name="csrf_token"
+               value="<?= e(buat_token_csrf()) ?>">
+
+        <button type="submit">Logout</button>
+    </form>
+</div>
 
 <a href="tambah.php" class="tambah">
     + Tambah Mahasiswa

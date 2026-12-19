@@ -1,46 +1,100 @@
 
 <?php
 require_once "config.php";
+require_once "security.php";
 
 $pesan = "";
 
-if (isset($_POST['simpan'])) {
+$nim = "";
+$nama = "";
+$jurusan = "";
+$alamat = "";
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    // Memeriksa token keamanan
+    validasi_csrf();
+
+    // Mengambil dan membersihkan input
     $nim = trim($_POST['nim'] ?? '');
     $nama = trim($_POST['nama'] ?? '');
     $jurusan = trim($_POST['jurusan'] ?? '');
     $alamat = trim($_POST['alamat'] ?? '');
 
-    if ($nim === '' || $nama === '' || $jurusan === '' || $alamat === '') {
+    if ($nim === '' || $nama === '' ||
+        $jurusan === '' || $alamat === '') {
+
         $pesan = "Semua data harus diisi!";
+
+    } elseif (
+        strlen($nim) > 20 ||
+        strlen($nama) > 100 ||
+        strlen($jurusan) > 100
+    ) {
+
+        $pesan = "Panjang data melebihi batas yang diizinkan!";
+
     } else {
 
-        $sql = "INSERT INTO mahasiswa (nim, nama, jurusan, alamat)
-                VALUES (?, ?, ?, ?)";
-
+        // Memeriksa NIM yang sudah terdaftar
+        $sql = "SELECT id FROM mahasiswa WHERE nim = ?";
         $stmt = mysqli_prepare($koneksi, $sql);
 
-        if ($stmt) {
-            mysqli_stmt_bind_param(
-                $stmt,
-                "ssss",
-                $nim,
-                $nama,
-                $jurusan,
-                $alamat
-            );
+        mysqli_stmt_bind_param($stmt, "s", $nim);
+        mysqli_stmt_execute($stmt);
 
-            if (mysqli_stmt_execute($stmt)) {
-                mysqli_stmt_close($stmt);
-                header("Location: index.php");
-                exit;
-            } else {
-                $pesan = "Gagal menyimpan data: " . mysqli_stmt_error($stmt);
-            }
+        $hasil = mysqli_stmt_get_result($stmt);
+        $ada = mysqli_num_rows($hasil) > 0;
 
-            mysqli_stmt_close($stmt);
+        mysqli_stmt_close($stmt);
+
+        if ($ada) {
+
+            $pesan = "NIM sudah terdaftar!";
+
         } else {
-            $pesan = "Query gagal disiapkan: " . mysqli_error($koneksi);
+
+            // Menyimpan data menggunakan Prepared Statement
+            $sql = "INSERT INTO mahasiswa
+                    (nim, nama, jurusan, alamat)
+                    VALUES (?, ?, ?, ?)";
+
+            $stmt = mysqli_prepare($koneksi, $sql);
+
+            if ($stmt) {
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    "ssss",
+                    $nim,
+                    $nama,
+                    $jurusan,
+                    $alamat
+                );
+
+                if (mysqli_stmt_execute($stmt)) {
+
+                    mysqli_stmt_close($stmt);
+
+                    // Token diperbarui setelah proses berhasil
+                    unset($_SESSION['csrf_token']);
+
+                    header("Location: index.php");
+                    exit;
+
+                } else {
+
+                    error_log(mysqli_stmt_error($stmt));
+                    $pesan = "Gagal menyimpan data mahasiswa.";
+
+                    mysqli_stmt_close($stmt);
+                }
+
+            } else {
+
+                error_log(mysqli_error($koneksi));
+                $pesan = "Terjadi kesalahan pada database.";
+            }
         }
     }
 }
@@ -76,7 +130,7 @@ if (isset($_POST['simpan'])) {
             box-sizing: border-box;
         }
 
-        .card h2 {
+        h2 {
             text-align: center;
         }
 
@@ -129,29 +183,33 @@ if (isset($_POST['simpan'])) {
     <h2>Tambah Data Mahasiswa</h2>
 
     <?php if ($pesan !== '') { ?>
-        <p class="pesan">
-            <?= htmlspecialchars($pesan); ?>
-        </p>
+        <p class="pesan"><?= e($pesan); ?></p>
     <?php } ?>
 
     <form method="POST">
 
+        <input type="hidden"
+               name="csrf_token"
+               value="<?= e($_SESSION['csrf_token']); ?>">
+
         <label>NIM</label>
-        <input type="text" name="nim" required
-               value="<?= htmlspecialchars($_POST['nim'] ?? ''); ?>">
+        <input type="text" name="nim" maxlength="20"
+               required value="<?= e($nim); ?>">
 
         <label>Nama Mahasiswa</label>
-        <input type="text" name="nama" required
-               value="<?= htmlspecialchars($_POST['nama'] ?? ''); ?>">
+        <input type="text" name="nama" maxlength="100"
+               required value="<?= e($nama); ?>">
 
         <label>Jurusan</label>
-        <input type="text" name="jurusan" required
-               value="<?= htmlspecialchars($_POST['jurusan'] ?? ''); ?>">
+        <input type="text" name="jurusan" maxlength="100"
+               required value="<?= e($jurusan); ?>">
 
         <label>Alamat</label>
-        <textarea name="alamat" required><?= htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
+        <textarea name="alamat" required><?= e($alamat); ?></textarea>
 
-        <button type="submit" name="simpan">Simpan Data</button>
+        <button type="submit" name="simpan">
+            Simpan Data
+        </button>
 
     </form>
 

@@ -1,11 +1,15 @@
 
 <?php
 require_once "config.php";
+require_once "security.php";
 
-$query = mysqli_query($koneksi, "SELECT * FROM mahasiswa ORDER BY id DESC");
+// Mengambil data mahasiswa
+$sql = "SELECT * FROM mahasiswa ORDER BY id DESC";
+$query = mysqli_query($koneksi, $sql);
 
 if (!$query) {
-    die("Query gagal: " . mysqli_error($koneksi));
+    error_log("Query index gagal: " . mysqli_error($koneksi));
+    die("Gagal mengambil data mahasiswa.");
 }
 ?>
 
@@ -65,15 +69,30 @@ if (!$query) {
         .hapus:hover {
             background: #bb2d3b;
         }
+
         .edit {
-    display: inline-block;
-    padding: 7px 12px;
-    background: #ffc107;
-    color: black;
-    text-decoration: none;
-    border-radius: 4px;
-    margin-bottom: 5px;
-}
+            display: inline-block;
+            padding: 7px 12px;
+            background: #ffc107;
+            color: black;
+            text-decoration: none;
+            border-radius: 4px;
+            margin-bottom: 5px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                margin: 10px;
+            }
+
+            table {
+                font-size: 12px;
+            }
+
+            th, td {
+                padding: 6px;
+            }
+        }
     </style>
 </head>
 
@@ -81,7 +100,9 @@ if (!$query) {
 
 <h2>Data Mahasiswa</h2>
 
-<a href="tambah.php" class="tambah">+ Tambah Mahasiswa</a>
+<a href="tambah.php" class="tambah">
+    + Tambah Mahasiswa
+</a>
 
 <table>
     <tr>
@@ -101,42 +122,56 @@ if (!$query) {
 
     <tr>
         <td><?= $no++; ?></td>
-        <td><?= htmlspecialchars($data['nim']); ?></td>
-        <td><?= htmlspecialchars($data['nama']); ?></td>
-        <td><?= htmlspecialchars($data['jurusan']); ?></td>
-        <td><?= htmlspecialchars($data['alamat']); ?></td>
 
+        <td><?= e($data['nim']); ?></td>
+
+        <td><?= e($data['nama']); ?></td>
+
+        <td><?= e($data['jurusan']); ?></td>
+
+        <td><?= e($data['alamat']); ?></td>
 
         <td>
-    <a href="edit.php?id=<?= (int)$data['id']; ?>"
-       class="edit">Edit</a>
+            <a href="edit.php?id=<?= (int)$data['id']; ?>"
+               class="edit">
+                Edit
+            </a>
 
-    <form action="hapus.php" method="POST"
-          onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+            <form action="hapus.php"
+                  method="POST"
+                  onsubmit="return confirm('Yakin ingin menghapus data ini?');">
 
-        <input type="hidden" name="id"
-               value="<?= (int)$data['id']; ?>">
+                <input type="hidden"
+                       name="id"
+                       value="<?= (int)$data['id']; ?>">
 
-        <button type="submit" class="hapus">
-            Hapus
-        </button>
-    </form>
-</td>
+                <input type="hidden"
+                       name="csrf_token"
+                       value="<?= e($_SESSION['csrf_token']); ?>">
+
+                <button type="submit" class="hapus">
+                    Hapus
+                </button>
+
+            </form>
+        </td>
     </tr>
-    
 
     <?php } ?>
 
+    <?php if (mysqli_num_rows($query) === 0) { ?>
+        <tr>
+            <td colspan="6" style="text-align:center;">
+                Belum ada data mahasiswa.
+            </td>
+        </tr>
+    <?php } ?>
+
 </table>
-<script>
-function confirmDelete() {
-    // Menampilkan dialog konfirmasi dengan tombol OK dan Cancel
-    var response = confirm("Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan!");
-    
-    // Jika pengguna mengklik OK, return true (link akan dieksekusi)
-    // Jika pengguna mengklik Cancel, return false (proses dibatalkan)
-    return response;
-}
-</script>
+
 </body>
 </html>
+
+<?php
+mysqli_free_result($query);
+?>

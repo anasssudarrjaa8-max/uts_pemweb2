@@ -1,37 +1,51 @@
 
 <?php
 require_once "config.php";
+require_once "security.php";
 
-// Memastikan data dikirim menggunakan POST
+// Penghapusan hanya boleh menggunakan POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header("Location: index.php");
     exit;
 }
 
-// Mengambil ID mahasiswa
+// Memeriksa CSRF Token
+validasi_csrf();
+
+// Validasi ID
 $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
 
 if (!$id || $id <= 0) {
+    http_response_code(400);
     die("ID mahasiswa tidak valid!");
 }
 
-// Menghapus data menggunakan prepared statement
+// Menghapus data menggunakan Prepared Statement
 $sql = "DELETE FROM mahasiswa WHERE id = ?";
-
 $stmt = mysqli_prepare($koneksi, $sql);
 
 if (!$stmt) {
-    die("Query gagal: " . mysqli_error($koneksi));
+    error_log(mysqli_error($koneksi));
+    die("Terjadi kesalahan database.");
 }
 
 mysqli_stmt_bind_param($stmt, "i", $id);
 
 if (mysqli_stmt_execute($stmt)) {
+
     mysqli_stmt_close($stmt);
+
+    // Memperbarui token setelah berhasil
+    unset($_SESSION['csrf_token']);
 
     header("Location: index.php");
     exit;
+
 } else {
-    die("Gagal menghapus data: " . mysqli_stmt_error($stmt));
+
+    error_log(mysqli_stmt_error($stmt));
+    mysqli_stmt_close($stmt);
+
+    die("Gagal menghapus data mahasiswa.");
 }
 ?>

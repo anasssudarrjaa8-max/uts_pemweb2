@@ -1,17 +1,35 @@
 
 <?php
 require_once "config.php";
+require_once "security.php";
 
-// Mengambil ID dari URL
-$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+$pesan = "";
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    validasi_csrf();
+
+    $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
+
+} else {
+
+    $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+}
 
 if (!$id || $id <= 0) {
+    http_response_code(400);
     die("ID mahasiswa tidak valid!");
 }
 
-// Mengambil data mahasiswa berdasarkan ID
+// Mengambil data mahasiswa
 $sql = "SELECT * FROM mahasiswa WHERE id = ?";
 $stmt = mysqli_prepare($koneksi, $sql);
+
+if (!$stmt) {
+    error_log(mysqli_error($koneksi));
+    die("Terjadi kesalahan database.");
+}
+
 mysqli_stmt_bind_param($stmt, "i", $id);
 mysqli_stmt_execute($stmt);
 
@@ -21,48 +39,98 @@ $data = mysqli_fetch_assoc($result);
 mysqli_stmt_close($stmt);
 
 if (!$data) {
+    http_response_code(404);
     die("Data mahasiswa tidak ditemukan!");
 }
 
-$pesan = "";
+// Proses update
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-// Proses update data
-if (isset($_POST['update'])) {
     $nim = trim($_POST['nim'] ?? '');
     $nama = trim($_POST['nama'] ?? '');
     $jurusan = trim($_POST['jurusan'] ?? '');
     $alamat = trim($_POST['alamat'] ?? '');
 
-    if ($nim === '' || $nama === '' || $jurusan === '' || $alamat === '') {
+    if ($nim === '' || $nama === '' ||
+        $jurusan === '' || $alamat === '') {
+
         $pesan = "Semua data harus diisi!";
+
+    } elseif (
+        strlen($nim) > 20 ||
+        strlen($nama) > 100 ||
+        strlen($jurusan) > 100
+    ) {
+
+        $pesan = "Panjang data melebihi batas yang diizinkan!";
+
     } else {
-        $sql = "UPDATE mahasiswa
-                SET nim = ?, nama = ?, jurusan = ?, alamat = ?
-                WHERE id = ?";
+
+        // Memeriksa NIM duplikat selain data sendiri
+        $sql = "SELECT id FROM mahasiswa
+                WHERE nim = ? AND id != ?";
 
         $stmt = mysqli_prepare($koneksi, $sql);
 
-        mysqli_stmt_bind_param(
-            $stmt,
-            "ssssi",
-            $nim,
-            $nama,
-            $jurusan,
-            $alamat,
-            $id
-        );
+        mysqli_stmt_bind_param($stmt, "si", $nim, $id);
+        mysqli_stmt_execute($stmt);
 
-        if (mysqli_stmt_execute($stmt)) {
-            mysqli_stmt_close($stmt);
-            header("Location: index.php");
-            exit;
+        $hasil = mysqli_stmt_get_result($stmt);
+        $ada = mysqli_num_rows($hasil) > 0;
+
+        mysqli_stmt_close($stmt);
+
+        if ($ada) {
+
+            $pesan = "NIM sudah digunakan mahasiswa lain!";
+
         } else {
-            $pesan = "Gagal mengubah data: " . mysqli_stmt_error($stmt);
-            mysqli_stmt_close($stmt);
+
+            // Menjalankan UPDATE
+            $sql = "UPDATE mahasiswa
+                    SET nim = ?, nama = ?, jurusan = ?, alamat = ?
+                    WHERE id = ?";
+
+            $stmt = mysqli_prepare($koneksi, $sql);
+
+            if ($stmt) {
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    "ssssi",
+                    $nim,
+                    $nama,
+                    $jurusan,
+                    $alamat,
+                    $id
+                );
+
+                if (mysqli_stmt_execute($stmt)) {
+
+                    mysqli_stmt_close($stmt);
+
+                    unset($_SESSION['csrf_token']);
+
+                    header("Location: index.php");
+                    exit;
+
+                } else {
+
+                    error_log(mysqli_stmt_error($stmt));
+                    $pesan = "Gagal mengubah data mahasiswa.";
+
+                    mysqli_stmt_close($stmt);
+                }
+
+            } else {
+
+                error_log(mysqli_error($koneksi));
+                $pesan = "Terjadi kesalahan pada database.";
+            }
         }
     }
 
-    // Mempertahankan data yang sudah diinput jika gagal
+    // Menampilkan kembali input jika gagal
     $data['nim'] = $nim;
     $data['nama'] = $nama;
     $data['jurusan'] = $jurusan;
@@ -152,27 +220,35 @@ if (isset($_POST['update'])) {
     <h2>Edit Data Mahasiswa</h2>
 
     <?php if ($pesan !== '') { ?>
-        <p class="pesan"><?= htmlspecialchars($pesan); ?></p>
+        <p class="pesan"><?= e($pesan); ?></p>
     <?php } ?>
 
     <form method="POST">
 
+        <input type="hidden" name="id"
+               value="<?= (int)$id; ?>">
+
+        <input type="hidden" name="csrf_token"
+               value="<?= e($_SESSION['csrf_token']); ?>">
+
         <label>NIM</label>
-        <input type="text" name="nim" required
-        value="<?= htmlspecialchars($data['nim']); ?>">
+        <input type="text" name="nim" maxlength="20"
+               required value="<?= e($data['nim']); ?>">
 
         <label>Nama Mahasiswa</label>
-        <input type="text" name="nama" required
-        value="<?= htmlspecialchars($data['nama']); ?>">
+        <input type="text" name="nama" maxlength="100"
+               required value="<?= e($data['nama']); ?>">
 
         <label>Jurusan</label>
-        <input type="text" name="jurusan" required
-        value="<?= htmlspecialchars($data['jurusan']); ?>">
+        <input type="text" name="jurusan" maxlength="100"
+               required value="<?= e($data['jurusan']); ?>">
 
         <label>Alamat</label>
-        <textarea name="alamat" required><?= htmlspecialchars($data['alamat']); ?></textarea>
+        <textarea name="alamat" required><?= e($data['alamat']); ?></textarea>
 
-        <button type="submit" name="update">Update Data</button>
+        <button type="submit" name="update">
+            Update Data
+        </button>
 
     </form>
 
